@@ -1,0 +1,218 @@
+/* --- Board Stage & SVG --- */
+.board-stage {
+    padding: 18px;
+    border-radius: var(--radius-xl);
+    background: radial-gradient(circle at 50% 45%, #1d2334 0%, #10141f 75%);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    overflow: hidden;
+}
+
+#chinese-checkers-board {
+    width: 100%;
+    height: auto;
+    max-height: calc(100vh - 150px);
+    aspect-ratio: 1120 / 990;
+    display: block;
+    overflow: visible;
+    user-select: none;
+    touch-action: manipulation;
+}
+
+.board-star-base {
+    fill: url(#board-surface);
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 3;
+    filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.65));
+}
+
+.board-center-hex {
+    fill: rgba(255, 255, 255, 0.025);
+    stroke: rgba(255, 255, 255, 0.07);
+    stroke-width: 2;
+}
+
+.home-triangle {
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.peg {
+    fill: url(#peg-recess);
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 1.4;
+    transition: stroke 0.15s ease;
+}
+
+.peg.peg-interactive {
+    cursor: pointer;
+}
+
+.peg.peg-interactive:hover {
+    stroke: rgba(245, 158, 11, 0.8);
+}
+
+/* --- Last-Move Chain Trail --- */
+#board-lastmove-layer,
+#board-preview-layer,
+#board-fx-layer {
+    pointer-events: none;
+}
+
+.last-move-marker {
+    fill: none;
+    stroke: rgba(103, 232, 249, 0.6);
+    stroke-width: 3;
+    stroke-dasharray: 6 5;
+}
+
+.last-move-arc {
+    fill: none;
+    stroke: rgba(103, 232, 249, 0.45);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    stroke-dasharray: 8 7;
+}
+
+.last-move-waypoint {
+    fill: rgba(6, 182, 212, 0.18);
+    stroke: rgba(103, 232, 249, 0.7);
+    stroke-width: 2.5;
+}
+
+.last-move-step-num {
+    fill: #cffafe;
+    font-size: 11px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+/* --- Hover / Focus Chain Preview --- */
+.preview-path-arc {
+    fill: none;
+    stroke: #fbbf24;
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-dasharray: 10 8;
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.65));
+    animation: dashFlow 0.75s linear infinite;
+}
+
+.preview-waypoint-badge {
+    fill: #191f2e;
+    stroke: #fbbf24;
+    stroke-width: 2.5;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+
+.preview-waypoint-num {
+    fill: #fef3c7;
+    font-size: 13px;
+    font-weight: 800;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+@keyframes dashFlow {
+    from { stroke-dashoffset: 36; }
+    to { stroke-dashoffset: 0; }
+}
+
+/* --- Bounce Ripple FX During Chain Animation --- */
+.hop-ripple {
+    fill: none;
+    stroke: #67e8f9;
+    stroke-width: 4;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: hopRipple 0.55s ease-out forwards;
+}
+
+@keyframes hopRipple {
+    0% {
+        opacity: 0.95;
+        transform: scale(0.55);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.9);
+    }
+}
+
+/* --- Marbles & Highlights --- */
+.game-piece {
+    cursor: pointer;
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.18s ease, filter 0.18s ease;
+    filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.65));
+}
+
+.game-piece:hover,
+.game-piece:focus-visible {
+    transform: scale(1.09);
+    filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.8));
+    outline: none;
+}
+
+.game-piece.piece-selected {
+    stroke: var(--highlight);
+    stroke-width: 4.5;
+    transform: scale(1.12);
+    filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.7));
+}
+
+.move-highlight {
+    fill: rgba(245, 158, 11, 0.16);
+    stroke: var(--highlight);
+    stroke-width: 4;
+    cursor: pointer;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pulseRing 1.2s ease-in-out infinite alternate;
+    transition: fill 0.15s ease, transform 0.15s ease;
+}
+
+.move-highlight:hover,
+.move-highlight:focus-visible {
+    fill: rgba(245, 158, 11, 0.34);
+    transform: scale(1.1);
+    outline: none;
+}
+
+@keyframes pulseRing {
+    from { opacity: 0.55; }
+    to { opacity: 1; }
+}
+
+#game-board-container:fullscreen .board-stage {
+    height: 100%;
+    padding: 12px;
+}
+
+#game-board-container:fullscreen #chinese-checkers-board {
+    max-height: calc(100vh - 56px);
+}
+
+@media (max-width: 960px) {
+    #chinese-checkers-board {
+        max-height: 72vh;
+    }
+}
+
+@media (max-width: 680px) {
+    .board-stage {
+        padding: 10px;
+        border-radius: var(--radius-lg);
+    }
+
+    #chinese-checkers-board {
+        max-height: 68vh;
+    }
+}
