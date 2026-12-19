@@ -38,8 +38,8 @@
         <section id="game-lobby" class="lobby-section" aria-label="Game Lobby">
             <div class="lobby-card">
                 <div class="lobby-header">
-                    <h2>Play Online</h2>
-                    <p class="lobby-subtitle">Create a private room or join a friend with a 6-character code.</p>
+                    <h2>Play Chinese Checkers</h2>
+                    <p class="lobby-subtitle">Create a private room, join a friend, or pass one device around offline.</p>
                     <div class="guest-id-badge">
                         Guest ID: <code id="user-uid">Connecting...</code>
                     </div>
@@ -77,11 +77,28 @@
                             Join Game
                         </button>
                     </div>
-                </div>
 
-                <p class="rules-footnote">
-                    Supports adjacent steps, multi-hop chains, and symmetric long-distance jumps.
-                </p>
+                    <div id="offline-game-section" class="control-panel control-panel-offline">
+                        <div class="offline-panel-info">
+                            <h3>Play Offline (1 Device)</h3>
+                            <p class="panel-desc">Pass-and-play on this screen — take turns with friends without a room code or server.</p>
+                        </div>
+                        <div class="offline-panel-controls">
+                            <div class="offline-select-wrap">
+                                <label class="field-label" for="offline-player-count-select">Players</label>
+                                <select id="offline-player-count-select">
+                                    <option value="2" selected>2 Players (1v1)</option>
+                                    <option value="3">3 Players</option>
+                                    <option value="4">4 Players</option>
+                                    <option value="6">6 Players (Full Star)</option>
+                                </select>
+                            </div>
+                            <button id="offline-game-btn" class="btn btn-success" type="button">
+                                Play Offline
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -124,7 +141,7 @@
                         <strong id="move-counter-display">0</strong>
                     </div>
 
-                    <!-- Host-only toggle -->
+                    <!-- Host-only toggle (also shown locally in offline mode) -->
                     <label id="host-hide-moves-control" class="toggle-switch hidden" for="hide-moves-toggle" title="Host setting: hide move hints for all players">
                         <input type="checkbox" id="hide-moves-toggle">
                         <span class="toggle-track" aria-hidden="true"></span>

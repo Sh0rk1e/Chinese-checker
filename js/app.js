@@ -1,6 +1,10 @@
-import { COLOR_PALETTE } from "./config.js";
+import { COLOR_PALETTE, getActiveColors } from "./config.js";
 import { normalizeRoomCode } from "./room-codes.js";
-import { calculateMovePaths } from "./board-engine.js";
+import {
+    initializeBoard,
+    calculateMovePaths,
+    checkWinCondition
+} from "./board-engine.js";
 import {
     subscribeAuth,
     signOutGuest,
@@ -35,6 +39,7 @@ const state = {
     currentUser: null,
     currentGameId: null,
     gameState: null,
+    isOffline: false,
     selectedCoords: null,
     validMovePaths: new Map(),
     unsubscribeRoom: null,
@@ -94,12 +99,97 @@ function handleRoomUpdate(nextState) {
     }
 }
 
+function startOfflineGame(maxPlayers) {
+    if (state.unsubscribeRoom) {
+        state.unsubscribeRoom();
+        state.unsubscribeRoom = null;
+    }
+
+    const activeColors = getActiveColors(maxPlayers);
+    const keepHideMoves = Boolean(state.isOffline && state.gameState?.hideMoves);
+
+    state.isOffline = true;
+    state.hasCheckedInitialUrl = true;
+    state.currentGameId = null;
+    state.gameState = null;
+    setSelectedCoords(null);
+    state.hasShownWinScreen = false;
+    state.lastAnimatedMoveCount = -1;
+    state.isMovePending = false;
+    resetBoardCache();
+    setUrlGameParam(null);
+
+    const now = Date.now();
+    handleRoomUpdate({
+        isOffline: true,
+        status: "in-progress",
+        players: activeColors.map((color, idx) => ({
+            userId: `local-${idx + 1}`,
+            color,
+            isHost: idx === 0
+        })),
+        maxPlayers: Number(maxPlayers),
+        turn: activeColors[0],
+        boardState: initializeBoard(maxPlayers),
+        moveHistory: [],
+        hideMoves: keepHideMoves,
+        createdAt: now,
+        startedAt: now,
+        finishedAt: null,
+        winner: null
+    });
+
+    showToast(`Offline ${maxPlayers}-player match started!`, "success");
+}
+
+function applyOfflineMove(origin, destination, path) {
+    const current = state.gameState;
+    if (!current) return;
+
+    const newBoardState = { ...current.boardState };
+    const pieceColor = newBoardState[origin];
+    if (!pieceColor) return;
+
+    newBoardState[destination] = pieceColor;
+    delete newBoardState[origin];
+
+    const hasWon = checkWinCondition(newBoardState, pieceColor);
+    let nextTurnColor = current.turn;
+    if (!hasWon) {
+        const currentIndex = current.players.findIndex((p) => p.color === current.turn);
+        const nextIndex = (currentIndex + 1) % current.players.length;
+        nextTurnColor = current.players[nextIndex].color;
+    }
+
+    const movePath = Array.isArray(path) && path.length >= 2 ? path : [origin, destination];
+
+    handleRoomUpdate({
+        ...current,
+        boardState: newBoardState,
+        turn: nextTurnColor,
+        status: hasWon ? "finished" : "in-progress",
+        winner: hasWon ? pieceColor : null,
+        finishedAt: hasWon ? Date.now() : null,
+        moveHistory: [
+            ...current.moveHistory,
+            {
+                from: origin,
+                to: destination,
+                path: movePath,
+                player: current.turn,
+                time: Date.now()
+            }
+        ]
+    });
+}
+
 function attachRoom(gameId) {
     if (state.unsubscribeRoom) {
         state.unsubscribeRoom();
         state.unsubscribeRoom = null;
     }
 
+    state.isOffline = false;
     state.currentGameId = gameId;
     setSelectedCoords(null);
     state.hasShownWinScreen = false;
@@ -122,6 +212,7 @@ function attachRoom(gameId) {
 async function handleCreateGame(maxPlayers) {
     if (!state.currentUser || state.isRoomActionPending) return;
 
+    state.isOffline = false;
     state.isRoomActionPending = true;
     updateControlsAvailability();
 
@@ -153,6 +244,7 @@ async function handleJoinGame(rawInput, { fromUrl = false } = {}) {
         return;
     }
 
+    state.isOffline = false;
     state.isRoomActionPending = true;
     updateControlsAvailability();
 
@@ -190,6 +282,7 @@ async function handleJoinGame(rawInput, { fromUrl = false } = {}) {
 
 async function leaveGame({ skipCleanup = false } = {}) {
     const gameIdToLeave = state.currentGameId;
+    const wasOffline = state.isOffline;
     const snapshot = state.gameState;
 
     if (state.unsubscribeRoom) {
@@ -201,6 +294,7 @@ async function leaveGame({ skipCleanup = false } = {}) {
         document.exitFullscreen().catch(() => {});
     }
 
+    state.isOffline = false;
     state.currentGameId = null;
     state.gameState = null;
     setSelectedCoords(null);
@@ -215,7 +309,7 @@ async function leaveGame({ skipCleanup = false } = {}) {
     document.getElementById("game-lobby").classList.remove("hidden");
     document.getElementById("game-id-display").classList.add("hidden");
 
-    if (!skipCleanup && gameIdToLeave && state.currentUser && snapshot?.status === "waiting") {
+    if (!wasOffline && !skipCleanup && gameIdToLeave && state.currentUser && snapshot?.status === "waiting") {
         try {
             await leaveWaitingRoom(gameIdToLeave, state.currentUser.uid);
         } catch (error) {
@@ -225,20 +319,21 @@ async function leaveGame({ skipCleanup = false } = {}) {
 }
 
 async function handleBoardActivation(target) {
-    const { gameState, currentUser, currentGameId } = state;
-    if (!gameState || gameState.status !== "in-progress" || !currentUser || state.isMovePending) return;
+    const { gameState, currentUser, currentGameId, isOffline } = state;
+    if (!gameState || gameState.status !== "in-progress" || state.isMovePending) return;
+    if (!isOffline && !currentUser) return;
 
-    const myColor = getPlayerColor(gameState, currentUser.uid);
-    if (!myColor || myColor !== gameState.turn) return;
+    const activeColor = isOffline ? gameState.turn : getPlayerColor(gameState, currentUser.uid);
+    if (!activeColor || activeColor !== gameState.turn) return;
 
     const coords = target.dataset?.coords;
     if (!coords) return;
 
     if (target.classList.contains("game-piece")) {
-        if (gameState.boardState[coords] === myColor) {
+        if (gameState.boardState[coords] === activeColor) {
             setSelectedCoords(state.selectedCoords === coords ? null : coords);
             renderBoard(gameState, {
-                currentUid: currentUser.uid,
+                currentUid: currentUser?.uid,
                 selectedCoords: state.selectedCoords
             });
         }
@@ -256,6 +351,12 @@ async function handleBoardActivation(target) {
 
         const origin = state.selectedCoords;
         setSelectedCoords(null);
+
+        if (isOffline) {
+            applyOfflineMove(origin, coords, movePath);
+            return;
+        }
+
         state.isMovePending = true;
 
         try {
@@ -327,6 +428,11 @@ function bindEvents() {
         handleCreateGame(count);
     });
 
+    document.getElementById("offline-game-btn").addEventListener("click", () => {
+        const count = parseInt(document.getElementById("offline-player-count-select").value, 10);
+        startOfflineGame(count);
+    });
+
     const gameIdInput = document.getElementById("game-id-input");
     document.getElementById("join-game-btn").addEventListener("click", () => {
         handleJoinGame(gameIdInput.value);
@@ -351,6 +457,23 @@ function bindEvents() {
     });
 
     document.getElementById("hide-moves-toggle").addEventListener("change", async (event) => {
+        if (!state.gameState) return;
+
+        if (state.isOffline) {
+            const nextVal = event.target.checked;
+            state.gameState = { ...state.gameState, hideMoves: nextVal };
+            if (nextVal) renderPathPreview(null);
+            renderBoard(state.gameState, {
+                currentUid: state.currentUser?.uid,
+                selectedCoords: state.selectedCoords
+            });
+            showToast(
+                nextVal ? "Move hints hidden." : "Move hints visible.",
+                "info"
+            );
+            return;
+        }
+
         if (!state.currentGameId || !isUserHost(state.gameState, state.currentUser?.uid)) {
             event.target.checked = Boolean(state.gameState?.hideMoves);
             return;
@@ -391,8 +514,13 @@ function bindEvents() {
 
     document.getElementById("play-again-btn").addEventListener("click", () => {
         const count = state.gameState ? state.gameState.maxPlayers : 6;
+        const wasOffline = state.isOffline;
         hideWinScreen();
-        handleCreateGame(count);
+        if (wasOffline) {
+            startOfflineGame(count);
+        } else {
+            handleCreateGame(count);
+        }
     });
 
     document.getElementById("leave-game-win-btn").addEventListener("click", () => {

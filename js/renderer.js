@@ -44,7 +44,6 @@ function buildArcPath(fromPixel, toPixel, isJump) {
 
     let nx = -dy / dist;
     let ny = dx / dist;
-    // Favor an upward arch on horizontal/diagonal hops
     if (ny > 0.15 || (Math.abs(ny) <= 0.15 && nx < 0)) {
         nx = -nx;
         ny = -ny;
@@ -204,7 +203,6 @@ function drawLastMoveTrail(layer, move) {
         return axialToPixel(q, r);
     });
 
-    // Dashed curved arcs for every hop in the last move
     for (let i = 0; i < pixels.length - 1; i++) {
         const isJump = validPath.length > 2 || hexDistance(validPath[i], validPath[i + 1]) > 1;
         const { d } = buildArcPath(pixels[i], pixels[i + 1], isJump);
@@ -214,7 +212,6 @@ function drawLastMoveTrail(layer, move) {
         }));
     }
 
-    // Start & end markers
     [pixels[0], pixels[pixels.length - 1]].forEach((pt) => {
         layer.appendChild(createSvgElement("circle", {
             cx: pt.x.toFixed(1),
@@ -224,7 +221,6 @@ function drawLastMoveTrail(layer, move) {
         }));
     });
 
-    // Intermediate bounce waypoints
     for (let i = 1; i < pixels.length - 1; i++) {
         const pt = pixels[i];
         layer.appendChild(createSvgElement("circle", {
@@ -243,10 +239,6 @@ function drawLastMoveTrail(layer, move) {
     }
 }
 
-/**
- * Animates a marble hop-by-hop along its full chain path, firing a
- * cyan bounce ripple at each intermediate landing hole as it touches down.
- */
 function animatePieceAlongPath(pieceEl, fxLayer, move) {
     if (typeof pieceEl.animate !== "function") return;
 
@@ -278,17 +270,14 @@ function animatePieceAlongPath(pieceEl, fxLayer, move) {
 
         const segStartOffset = seg / hopCount;
         const segSpan = 1 / hopCount;
-        // Leave a tiny touch-down settle between consecutive chain hops
         const travelFraction = seg < hopCount - 1 ? 0.86 : 1.0;
 
         for (let step = 0; step <= samplesPerHop; step++) {
             if (seg > 0 && step === 0) continue;
 
             const u = step / samplesPerHop;
-            // Smooth ease-in-out per hop
             const t = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 
-            // Quadratic Bézier position along the curved jump arc
             const oneMinusT = 1 - t;
             const bx = oneMinusT * oneMinusT * from.x + 2 * oneMinusT * t * cx + t * t * to.x;
             const by = oneMinusT * oneMinusT * from.y + 2 * oneMinusT * t * cy + t * t * to.y;
@@ -304,7 +293,6 @@ function animatePieceAlongPath(pieceEl, fxLayer, move) {
             });
         }
 
-        // Hold briefly on intermediate landing hole + schedule bounce ripple
         if (seg < hopCount - 1) {
             const landOffset = (seg + 1) / hopCount;
             const landDx = to.x - end.x;
@@ -341,10 +329,6 @@ function animatePieceAlongPath(pieceEl, fxLayer, move) {
     });
 }
 
-/**
- * Draws (or clears) the golden hop-by-hop preview chain when hovering
- * or keyboard-focusing a valid destination ring.
- */
 export function renderPathPreview(path) {
     const svg = document.getElementById("chinese-checkers-board");
     const previewLayer = svg?.querySelector("#board-preview-layer");
@@ -372,7 +356,6 @@ export function renderPathPreview(path) {
         }));
     }
 
-    // Numbered bounce badges on intermediate holes (and final hole when multi-hop)
     const endIdx = isMultiHop ? pixels.length : pixels.length - 1;
     for (let i = 1; i < endIdx; i++) {
         const pt = pixels[i];
@@ -413,8 +396,9 @@ export function renderBoard(gameState, { currentUid, selectedCoords, moveToAnima
 
     const { pieceRadius } = BOARD_GEOMETRY;
     const { boardState, moveHistory, hideMoves } = gameState;
-    const myColor = getPlayerColor(gameState, currentUid);
-    const isMyTurn = gameState.status === "in-progress" && myColor && gameState.turn === myColor;
+    const isOffline = Boolean(gameState.isOffline);
+    const activeColor = isOffline ? gameState.turn : getPlayerColor(gameState, currentUid);
+    const isMyTurn = gameState.status === "in-progress" && Boolean(activeColor) && gameState.turn === activeColor;
 
     // 1. Last move trail (start, intermediate bounces, end)
     if (moveHistory.length > 0) {
@@ -460,7 +444,7 @@ export function renderBoard(gameState, { currentUid, selectedCoords, moveToAnima
         const { q, r } = keyToCoord(key);
         const { x, y } = axialToPixel(q, r);
 
-        const isSelectable = isMyTurn && color === myColor;
+        const isSelectable = isMyTurn && color === activeColor;
         const pieceAttrs = {
             cx: x.toFixed(1),
             cy: y.toFixed(1),
@@ -484,13 +468,11 @@ export function renderBoard(gameState, { currentUid, selectedCoords, moveToAnima
         }
     });
 
-    // Bring animated marble to top of pieces layer so it leaps over other marbles
     if (pieceToAnimate) {
         piecesLayer.appendChild(pieceToAnimate);
         animatePieceAlongPath(pieceToAnimate, fxLayer, moveToAnimate);
     }
 
-    // Transparent hit targets when hints are hidden
     if (hideMoves && selectedCoords && isMyTurn) {
         for (const key of PEG_MAP.keys()) {
             if (boardState[key]) continue;
@@ -517,6 +499,7 @@ export function renderPlayerRoster(gameState, currentUid) {
     const roster = document.getElementById("player-roster");
     roster.innerHTML = "";
 
+    const isOffline = Boolean(gameState.isOffline);
     const activeColors = getActiveColors(gameState.maxPlayers);
     const playersByColor = new Map(gameState.players.map((p) => [p.color, p]));
     const explicitHostExists = gameState.players.some((p) => p.isHost);
@@ -525,8 +508,8 @@ export function renderPlayerRoster(gameState, currentUid) {
         const player = playersByColor.get(color);
         const palette = COLOR_PALETTE[color];
         const isCurrentTurn = gameState.status === "in-progress" && gameState.turn === color;
-        const isMe = player && player.userId === currentUid;
-        const isHostSeat = player && (
+        const isMe = !isOffline && player && player.userId === currentUid;
+        const isHostSeat = !isOffline && player && (
             explicitHostExists ? Boolean(player.isHost) : gameState.players[0]?.userId === player.userId
         );
 
@@ -559,6 +542,11 @@ export function renderPlayerRoster(gameState, currentUid) {
         tag.className = "roster-tag";
         if (!player) {
             tag.textContent = "Open";
+        } else if (isOffline && isCurrentTurn) {
+            tag.textContent = "Turn";
+            tag.classList.add("turn-tag");
+        } else if (isOffline) {
+            tag.textContent = "Local";
         } else if (isCurrentTurn && isMe) {
             tag.textContent = "Your Turn";
             tag.classList.add("turn-tag");
@@ -581,22 +569,30 @@ export function renderGameView(gameState, { gameId, currentUid, selectedCoords, 
     document.getElementById("game-lobby").classList.add("hidden");
     document.getElementById("game-board-container").classList.remove("hidden");
 
-    if (gameId) {
+    const isOffline = Boolean(gameState.isOffline);
+
+    if (gameId && !isOffline) {
         document.getElementById("current-game-id").textContent = gameId;
         document.getElementById("game-id-display").classList.remove("hidden");
+    } else {
+        document.getElementById("game-id-display").classList.add("hidden");
     }
 
-    const amHost = isUserHost(gameState, currentUid);
+    const amHost = isOffline || isUserHost(gameState, currentUid);
     const hideMoves = Boolean(gameState.hideMoves);
 
-    document.getElementById("host-hide-moves-control").classList.toggle("hidden", !amHost);
+    const hideControl = document.getElementById("host-hide-moves-control");
+    hideControl.classList.toggle("hidden", !amHost);
+    hideControl.title = isOffline
+        ? "Hide move hints on this device"
+        : "Host setting: hide move hints for all players";
     document.getElementById("hide-moves-toggle").checked = hideMoves;
     document.getElementById("guest-hints-badge").classList.toggle("hidden", amHost || !hideMoves);
 
-    const myColor = getPlayerColor(gameState, currentUid);
+    const myColor = isOffline ? null : getPlayerColor(gameState, currentUid);
     const badge = document.getElementById("game-status-badge");
     const turnHeading = document.getElementById("current-turn-display");
-    badge.className = `status-badge status-${gameState.status}`;
+    badge.className = `status-badge status-${isOffline && gameState.status === "in-progress" ? "offline" : gameState.status}`;
 
     if (gameState.status === "waiting") {
         const needed = Math.max(0, gameState.maxPlayers - gameState.players.length);
@@ -608,6 +604,10 @@ export function renderGameView(gameState, { gameId, currentUid, selectedCoords, 
         const winnerName = COLOR_PALETTE[gameState.winner]?.label || gameState.winner;
         badge.textContent = "Finished";
         turnHeading.textContent = `${winnerName} wins!`;
+    } else if (isOffline) {
+        const turnName = COLOR_PALETTE[gameState.turn]?.label || gameState.turn;
+        badge.textContent = "Offline · 1 Device";
+        turnHeading.textContent = `${turnName}'s Turn`;
     } else {
         const turnName = COLOR_PALETTE[gameState.turn]?.label || gameState.turn;
         badge.textContent = myColor ? "In Progress" : "Spectating";
